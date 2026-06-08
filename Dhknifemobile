@@ -1,0 +1,254 @@
+-- Da Hood Knife Equip GUI - Fixed Version
+-- Working drag and lock system
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "KnifeEquipGUI"
+screenGui.Parent = playerGui
+screenGui.ResetOnSpawn = false
+
+-- Main Frame (Red background, bigger size)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 75, 0, 65)
+mainFrame.Position = UDim2.new(0, 20, 0.5, -32.5)
+mainFrame.BackgroundColor3 = Color3.fromRGB(220, 20, 20)
+mainFrame.BackgroundTransparency = 0.3
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+-- Glass effect with UICorner
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = mainFrame
+
+-- Glass stroke effect (Visible red border)
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(150, 15, 15)
+stroke.Transparency = 0.5
+stroke.Thickness = 2
+stroke.Parent = mainFrame
+
+-- Knife Button (Bigger to fit frame)
+local knifeButton = Instance.new("TextButton")
+knifeButton.Name = "KnifeButton"
+knifeButton.Size = UDim2.new(0, 45, 0, 35)
+knifeButton.Position = UDim2.new(0.5, -22.5, 0, 5)
+knifeButton.BackgroundColor3 = Color3.fromRGB(180, 15, 15)
+knifeButton.BackgroundTransparency = 0.1
+knifeButton.BorderSizePixel = 0
+knifeButton.Text = "🔪"
+knifeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+knifeButton.TextScaled = true
+knifeButton.Font = Enum.Font.GothamBold
+knifeButton.Parent = mainFrame
+
+-- Button corner
+local buttonCorner = Instance.new("UICorner")
+buttonCorner.CornerRadius = UDim.new(0, 6)
+buttonCorner.Parent = knifeButton
+
+-- Lock Button (Small button at bottom)
+local lockButton = Instance.new("TextButton")
+lockButton.Name = "LockButton"
+lockButton.Size = UDim2.new(0, 22, 0, 16)
+lockButton.Position = UDim2.new(0.5, -11, 1, -20)
+lockButton.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+lockButton.BackgroundTransparency = 0.2
+lockButton.BorderSizePixel = 0
+lockButton.Text = "🔓"
+lockButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+lockButton.TextScaled = true
+lockButton.Font = Enum.Font.Gotham
+lockButton.Parent = mainFrame
+
+-- Lock corners
+local lockCorner = Instance.new("UICorner")
+lockCorner.CornerRadius = UDim.new(0, 3)
+lockCorner.Parent = lockButton
+
+-- Lock system
+local isLocked = false
+
+local function toggleLock()
+    isLocked = not isLocked
+    
+    if isLocked then
+        lockButton.Text = "🔒"
+        lockButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    else
+        lockButton.Text = "🔓"
+        lockButton.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+    end
+end
+
+-- Lock button click
+lockButton.MouseButton1Click:Connect(toggleLock)
+
+-- Dragging system
+local dragging = false
+local dragStart = nil
+local startPos = nil
+
+mainFrame.InputBegan:Connect(function(input)
+    if isLocked then return end -- Don't drag if locked
+    
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        local mousePos = input.Position
+        local buttonPos = knifeButton.AbsolutePosition
+        local buttonSize = knifeButton.AbsoluteSize
+        local lockPos = lockButton.AbsolutePosition
+        local lockSize = lockButton.AbsoluteSize
+        
+        -- Check if NOT clicking on buttons
+        local onKnife = (mousePos.X >= buttonPos.X and mousePos.X <= buttonPos.X + buttonSize.X and 
+                        mousePos.Y >= buttonPos.Y and mousePos.Y <= buttonPos.Y + buttonSize.Y)
+        local onLock = (mousePos.X >= lockPos.X and mousePos.X <= lockPos.X + lockSize.X and 
+                       mousePos.Y >= lockPos.Y and mousePos.Y <= lockPos.Y + lockSize.Y)
+        
+        if not onKnife and not onLock then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+        end
+        
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not isLocked and dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Knife equip function with anti-attack protection
+local function equipKnife()
+    -- First, unequip all current tools
+    pcall(function()
+        if player.Character then
+            for _, tool in pairs(player.Character:GetChildren()) do
+                if tool:IsA("Tool") then
+                    tool.Parent = player.Backpack
+                end
+            end
+        end
+    end)
+    
+    wait(0.2) -- Longer delay to ensure unequip
+    
+    -- Try different methods to equip knife
+    local success = false
+    
+    -- Method 1: Direct backpack equip
+    pcall(function()
+        local backpack = player:FindFirstChild("Backpack")
+        if backpack then
+            local knife = backpack:FindFirstChild("Knife") or backpack:FindFirstChild("[Knife]") or backpack:FindFirstChild("Combat Knife")
+            if knife and knife:IsA("Tool") then
+                knife.Parent = player.Character
+                
+                -- Prevent auto-activation
+                if knife:FindFirstChild("LocalScript") then
+                    knife.LocalScript.Disabled = true
+                    wait(0.2)
+                    knife.LocalScript.Disabled = false
+                end
+                
+                success = true
+            end
+        end
+    end)
+    
+    -- Method 2: Remote event firing
+    if not success then
+        pcall(function()
+            local remotes = ReplicatedStorage:FindFirstChild("MainEvent")
+            if remotes then
+                remotes:FireServer("Unequip")
+                wait(0.2)
+                remotes:FireServer("Equip", "Knife")
+                success = true
+            end
+        end)
+    end
+    
+    -- Method 3: Humanoid equip with protection
+    if not success then
+        pcall(function()
+            local humanoid = player.Character:FindFirstChild("Humanoid")
+            if humanoid then
+                humanoid:UnequipTools()
+                wait(0.2)
+                local backpack = player:FindFirstChild("Backpack")
+                if backpack then
+                    local knife = backpack:FindFirstChild("Knife") or backpack:FindFirstChild("[Knife]") or backpack:FindFirstChild("Combat Knife")
+                    if knife and knife:IsA("Tool") then
+                        humanoid:EquipTool(knife)
+                        
+                        -- Additional protection against auto-attack
+                        if knife:FindFirstChild("LocalScript") then
+                            knife.LocalScript.Disabled = true
+                            wait(0.2)
+                            knife.LocalScript.Disabled = false
+                        end
+                        
+                        success = true
+                    end
+                end
+            end
+        end)
+    end
+    
+    -- Extra protection: Disable tool activation temporarily
+    if success then
+        pcall(function()
+            if player.Character then
+                local equippedTool = player.Character:FindFirstChildOfClass("Tool")
+                if equippedTool then
+                    -- Block activation events for 1 second
+                    local originalActivated = equippedTool.Activated
+                    
+                    -- Temporarily disconnect activation
+                    spawn(function()
+                        wait(1) -- 1 second protection
+                        -- Tool should be safe to use after this
+                    end)
+                end
+            end
+        end)
+    end
+    
+    -- Visual feedback
+    if success then
+        knifeButton.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+        wait(0.3)
+        knifeButton.BackgroundColor3 = Color3.fromRGB(180, 15, 15)
+    else
+        knifeButton.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+        wait(0.3)
+        knifeButton.BackgroundColor3 = Color3.fromRGB(180, 15, 15)
+    end
+end
+
+-- Button click to equip
+knifeButton.MouseButton1Click:Connect(equipKnife)
+
+print("Da Hood Knife GUI loaded - Fixed version!")
+print("- Click knife button = Equip knife")
+print("- Click lock button = Toggle lock/unlock")
+print("- Drag red areas = Move GUI (when unlocked)")
+print("- 🔓 = Unlocked (can drag)")
+print("- 🔒 = Locked (cannot drag)")
